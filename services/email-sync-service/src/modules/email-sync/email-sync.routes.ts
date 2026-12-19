@@ -570,4 +570,41 @@ router.post("/sequences/enrollments/:id/events", async (req: any, res, next) => 
   }
 });
 
+// GET /email/tracking/summary - Org-scoped open/click/delivery tracking counts
+router.get("/tracking/summary", async (req: any, res, next) => {
+  try {
+    const orgId = req.identity!.orgId;
+    const emailId = typeof req.query.emailId === "string" ? req.query.emailId : undefined;
+    const { prisma } = await import("../../database/prisma/prisma.client.js");
+    const grouped = await prisma.emailTrackingEvent.groupBy({
+      by: ["eventType"],
+      where: {
+        orgId,
+        ...(emailId ? { emailId } : {}),
+      },
+      _count: { _all: true },
+    });
+
+    const summary: Record<string, number> = {
+      open: 0,
+      click: 0,
+      delivered: 0,
+      bounce: 0,
+      complaint: 0,
+      deferred: 0,
+    };
+    for (const row of grouped) {
+      summary[row.eventType] = row._count._all;
+    }
+
+    return res.json({
+      success: true,
+      data: summary,
+      message: "Email tracking summary retrieved successfully",
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 export default router;

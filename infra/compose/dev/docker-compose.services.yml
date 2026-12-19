@@ -151,6 +151,16 @@ services:
     ports:
       - "7200:7200"
 
+  kumomta:
+    image: ghcr.io/kumocorp/kumomta:latest
+    container_name: kumomta
+    command: ["--policy", "/opt/kumomta/etc/policy/init.lua", "--user", "kumod"]
+    volumes:
+      - ../../../infra/kumomta/init.lua:/opt/kumomta/etc/policy/init.lua:ro
+    ports:
+      - "8000:8000"
+      - "2525:2525"
+
   email-sync-service:
     build:
       context: ../../..
@@ -171,9 +181,17 @@ services:
       KEYCLOAK_CLIENT_ID: crm-api
       TOKEN_ENCRYPTION_KEY: ${TOKEN_ENCRYPTION_KEY:-000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f}
       ENCRYPTION_KEY: ${ENCRYPTION_KEY}
+      KUMOMTA_URL: http://kumomta:8000
+      KUMOMTA_API_KEY: ${KUMOMTA_API_KEY:-}
+      KUMOMTA_FROM_EMAIL: ${KUMOMTA_FROM_EMAIL:-noreply@localhost}
+      KUMOMTA_FROM_NAME: ${KUMOMTA_FROM_NAME:-CRM}
+      KUMOMTA_WEBHOOK_SECRET: ${KUMOMTA_WEBHOOK_SECRET:-}
+      EMAIL_TRACKING_BASE_URL: ${EMAIL_TRACKING_BASE_URL:-http://localhost:7160}
     depends_on:
       email-sync-db:
         condition: service_healthy
+      kumomta:
+        condition: service_started
     ports:
       - "7160:7160"
 

@@ -14,7 +14,13 @@ const envSchema = z.object({
   OUTLOOK_CLIENT_ID: z.string().optional(),
   OUTLOOK_CLIENT_SECRET: z.string().optional(),
   ENCRYPTION_KEY: z.string().optional(),
-  EMAIL_SYNC_INTERVAL_MS: z.string().optional()
+  EMAIL_SYNC_INTERVAL_MS: z.string().optional(),
+  KUMOMTA_URL: z.string().url().default('http://localhost:8000'),
+  KUMOMTA_API_KEY: z.string().optional(),
+  KUMOMTA_FROM_EMAIL: z.string().email().optional().or(z.literal('')),
+  KUMOMTA_FROM_NAME: z.string().default('CRM'),
+  KUMOMTA_WEBHOOK_SECRET: z.string().optional(),
+  EMAIL_TRACKING_BASE_URL: z.string().url().optional().or(z.literal('')),
 });
 
 const envVars = envSchema.parse(process.env);
@@ -45,5 +51,13 @@ export const config = {
     clientSecret: envVars.OUTLOOK_CLIENT_SECRET
   },
   encryptionKey: envVars.ENCRYPTION_KEY,
-  emailSyncIntervalMs: envVars.EMAIL_SYNC_INTERVAL_MS ? parseInt(envVars.EMAIL_SYNC_INTERVAL_MS, 10) : 5 * 60 * 1000
+  emailSyncIntervalMs: envVars.EMAIL_SYNC_INTERVAL_MS ? parseInt(envVars.EMAIL_SYNC_INTERVAL_MS, 10) : 5 * 60 * 1000,
+  kumomta: {
+    url: envVars.KUMOMTA_URL,
+    apiKey: envVars.KUMOMTA_API_KEY || undefined,
+    fromEmail: envVars.KUMOMTA_FROM_EMAIL || undefined,
+    fromName: envVars.KUMOMTA_FROM_NAME,
+    webhookSecret: envVars.KUMOMTA_WEBHOOK_SECRET || undefined,
+  },
+  trackingBaseUrl: envVars.EMAIL_TRACKING_BASE_URL || undefined,
 };

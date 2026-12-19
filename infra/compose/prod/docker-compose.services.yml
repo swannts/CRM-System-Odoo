@@ -309,6 +309,15 @@ services:
       PORT: ${SCORING_SERVICE_PORT:-7180}
     restart: unless-stopped
 
+  kumomta:
+    image: ghcr.io/kumocorp/kumomta:latest
+    command: ["--policy", "/opt/kumomta/etc/policy/init.lua", "--user", "kumod"]
+    volumes:
+      - ../../../infra/kumomta/init.lua:/opt/kumomta/etc/policy/init.lua:ro
+    environment:
+      KUMOMTA_DKIM_SELECTOR: ${KUMOMTA_DKIM_SELECTOR:-default}
+    restart: unless-stopped
+
   email-sync-service:
     build:
       context: ../../..
@@ -323,7 +332,15 @@ services:
       KEYCLOAK_URL: http://keycloak:8080
       KEYCLOAK_REALM: mymanager
       KEYCLOAK_CLIENT_ID: crm-api
+      KUMOMTA_URL: ${KUMOMTA_URL:-http://kumomta:8000}
+      KUMOMTA_API_KEY: ${KUMOMTA_API_KEY:-}
+      KUMOMTA_FROM_EMAIL: ${KUMOMTA_FROM_EMAIL:-}
+      KUMOMTA_FROM_NAME: ${KUMOMTA_FROM_NAME:-CRM}
+      KUMOMTA_WEBHOOK_SECRET: ${KUMOMTA_WEBHOOK_SECRET:-}
+      EMAIL_TRACKING_BASE_URL: ${EMAIL_TRACKING_BASE_URL:-}
     depends_on:
       email-sync-db:
         condition: service_healthy
+      kumomta:
+        condition: service_started
     restart: unless-stopped

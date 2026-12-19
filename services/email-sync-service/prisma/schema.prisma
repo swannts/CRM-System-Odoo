@@ -220,3 +220,24 @@ model SequenceActivity {
   @@index([orgId, scheduledAt])
   @@map("sequence_activities")
 }
+
+model EmailTrackingEvent {
+  id                 String   @id @default(uuid())
+  orgId              String
+  emailId            String?
+  messageId          String?
+  sequenceActivityId String?
+  eventType          String   // open, click, delivered, bounce, complaint, deferred
+  recipient          String?
+  url                String?
+  userAgent          String?
+  ipAddress          String?
+  metadata           Json?
+  occurredAt         DateTime @default(now())
+
+  @@index([orgId, eventType])
+  @@index([emailId])
+  @@index([messageId])
+  @@index([sequenceActivityId])
+  @@map("email_tracking_events")
+}

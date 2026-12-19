@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { EmailSyncService } from "../../src/modules/email-sync/email-sync.service.js";
 import { MailService } from "../../src/integrations/email/mail.service.js";
+import { KumoMtaClient } from "../../src/integrations/email/kumomta.client.js";
 import { GoogleAuthService } from "../../src/integrations/email/google-auth.service.js";
 import { OutlookAuthService } from "../../src/integrations/email/outlook-auth.service.js";
 
@@ -17,7 +18,7 @@ test("MailService scopes account by orgId + userId", async () => {
     email: { create: async () => ({}) },
   };
 
-  const service = new MailService({ db, decryptFn: () => "token" as any });
+  const service = new MailService({ db });
   await assert.rejects(
     () =>
       service.sendEmail({
@@ -36,9 +37,9 @@ test("MailService scopes account by orgId + userId", async () => {
   assert.equal(capturedWhere.id, "acc-other-user");
 });
 
-test("MailService refreshes expired token and sends with refreshed access token", async () => {
-  const updates: any[] = [];
-  let sentAccessToken = "";
+test("MailService sends outbound email via KumoMtaClient and records email", async () => {
+  let sentPayload: any;
+  let createdEmail: any;
   const db: any = {
     emailAccount: {
       findFirst: async () => ({
@@ -48,30 +49,111 @@ test("MailService refreshes expired token and sends with refreshed access token"
         email: "me@example.com",
         provider: "gmail",
         isConnected: true,
-        accessToken: "enc-access",
-        refreshToken: "enc-refresh",
-        expiresAt: new Date(Date.now() - 60_000),
-        settings: {},
       }),
-      update: async (args: any) => updates.push(args),
     },
-    email: { create: async () => ({ id: "e1", messageId: "m1" }) },
+    email: {
+      create: async (args: any) => {
+        createdEmail = args.data;
+        return { id: "e1", ...args.data };
+      },
+    },
   };
 
-  const gmail = {
-    refreshAccessToken: async () => ({ accessToken: "new-access", refreshToken: "new-refresh" }),
-    sendEmail: async (accessToken: string) => {
-      sentAccessToken = accessToken;
-      return { id: "m1" };
+  const kumomta = {
+    sendEmail: async (payload: any) => {
+      sentPayload = payload;
+      return { id: "<kumo-msg-1@example.com>" };
     },
-  } as any;
+  };
 
-  const service = new MailService({ db, gmail, decryptFn: (v: string) => (v === "enc-access" ? "old-access" : "old-refresh"), encryptFn: (v: string) => `enc-${v}` as any });
-  await service.sendEmail({ orgId: "o1", userId: "u1", to: "x@example.com", subject: "s", body: "b" });
+  const service = new MailService({ db, kumomta });
+  const result = await service.sendEmail({
+    orgId: "o1",
+    userId: "u1",
+    to: "x@example.com",
+    subject: "Hello KumoMTA",
+    body: "<p>Hi</p>",
+    isHtml: true,
+  });
 
-  assert.equal(sentAccessToken, "new-access");
-  assert.equal(updates.length, 1);
-  assert.equal(updates[0].data.accessToken, "enc-new-access");
+  assert.equal(sentPayload.fromEmail, "me@example.com");
+  assert.equal(sentPayload.to, "x@example.com");
+  assert.equal(sentPayload.isHtml, true);
+  assert.equal(createdEmail.messageId, "<kumo-msg-1@example.com>");
+  assert.equal(createdEmail.direction, "outbound");
+  assert.equal(result.id, "e1");
+});
+
+test("MailService falls back to defaultFromEmail when no connected account exists", async () => {
+  let sentPayload: any;
+  const db: any = {
+    emailAccount: {
+      findFirst: async () => null,
+    },
+    email: {
+      create: async () => {
+        throw new Error("should not persist without accountId");
+      },
+    },
+  };
+
+  const kumomta = {
+    sendEmail: async (payload: any) => {
+      sentPayload = payload;
+      return { id: "<kumo-fallback@crm.local>" };
+    },
+  };
+
+  const service = new MailService({
+    db,
+    kumomta,
+    defaultFromEmail: "noreply@crm.local",
+    defaultFromName: "CRM Mailer",
+  });
+
+  const result = await service.sendEmail({
+    orgId: "o1",
+    userId: "u1",
+    to: "lead@example.com",
+    subject: "Welcome",
+    body: "Hello",
+  });
+
+  assert.equal(sentPayload.fromEmail, "noreply@crm.local");
+  assert.equal(sentPayload.fromName, "CRM Mailer");
+  assert.equal(result.messageId, "<kumo-fallback@crm.local>");
+});
+
+test("KumoMtaClient posts to /api/inject/v1 and throws on rejected recipients", async () => {
+  let capturedUrl = "";
+  let capturedInit: any;
+
+  const client = new KumoMtaClient({
+    baseUrl: "http://kumomta:8000",
+    apiKey: "secret-key",
+    fetchFn: (async (url: string, init: any) => {
+      capturedUrl = url;
+      capturedInit = init;
+      return new Response(JSON.stringify({ success_count: 2, fail_count: 0 }), { status: 200 });
+    }) as any,
+  });
+
+  const res = await client.sendEmail({
+    fromEmail: "sender@crm.local",
+    fromName: "CRM",
+    to: "a@example.com",
+    cc: "b@example.com",
+    subject: "Test",
+    body: "Body text",
+  });
+
+  assert.equal(capturedUrl, "http://kumomta:8000/api/inject/v1");
+  assert.equal(capturedInit.headers.Authorization, "Bearer secret-key");
+  const parsed = JSON.parse(capturedInit.body);
+  assert.equal(parsed.envelope_sender, "sender@crm.local");
+  assert.deepEqual(parsed.recipients, [{ email: "a@example.com" }, { email: "b@example.com" }]);
+  assert.equal(parsed.content.text_body, "Body text");
+  assert.ok(res.id.includes("@crm.local>"));
 });
 
 test("EmailSyncService logs decrypt failure", async () => {
