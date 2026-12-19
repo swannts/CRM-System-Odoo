@@ -391,3 +391,38 @@ model SavedReport {
   @@index([orgId, entity])
   @@index([schedule])
 }
+
+model DiscountApproval {
+  id              String    @id @default(uuid())
+  orgId           String
+  dealOdooId      Int?
+  dealName        String?
+  requestedBy     String
+  discountPercent Float
+  reason          String?
+  status          String    @default("pending") // pending, approved, rejected
+  decidedBy       String?
+  decisionNote    String?
+  decidedAt       DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([orgId, status])
+  @@index([orgId, dealOdooId])
+}
+
+model CompetitorTrack {
+  id          String   @id @default(uuid())
+  orgId       String
+  name        String
+  website     String?
+  strengths   String?
+  weaknesses  String?
+  dealOdooIds Int[]
+  winCount    Int      @default(0)
+  lossCount   Int      @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([orgId, name])
+}

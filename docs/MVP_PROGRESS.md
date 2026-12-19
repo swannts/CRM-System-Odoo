@@ -285,3 +285,12 @@ Implemented in source (tests deferred per user request):
     `AI_MODEL`) with deterministic template/heuristic fallbacks when unset.
   - Endpoints: `POST /ai/email-draft`, `POST /ai/summarize-timeline`, and
     `POST /ai/score-deal`.
+- **Email Sequence Safety & Sales Ops (`email-sync-service`, `odoo-integration-service`):**
+  - Added bounce/complaint auto-suppression in `POST /api/v1/email/webhooks/kumomta`
+    (pauses active enrollments on bounce, unsubscribes on complaint).
+  - Added `POST /api/v1/email/sequences/reply-detected` to mark active enrollments
+    as `replied` when a prospect responds.
+  - Added `DiscountApproval` and `CompetitorTrack` Prisma models, migration
+    `prisma/migrations/20261219_sales_ops/migration.sql`, and `SalesOpsModule`
+    (`/sales-ops/approvals` with manager/admin decision gating and
+    `/sales-ops/competitors` CRUD).

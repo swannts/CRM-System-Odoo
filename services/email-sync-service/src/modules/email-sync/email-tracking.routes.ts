@@ -158,6 +158,25 @@ router.post("/webhooks/kumomta", async (req, res, next) => {
           occurredAt: raw.timestamp ? new Date(raw.timestamp) : new Date(),
         },
       });
+
+      // Auto-suppress active sequence enrollments on bounce or complaint
+      if ((eventType === "bounce" || eventType === "complaint") && recipient && orgId !== "unknown") {
+        const nextStatus = eventType === "complaint" ? "unsubscribed" : "paused";
+        await prisma.sequenceEnrollment
+          .updateMany({
+            where: {
+              orgId,
+              contactEmail: String(recipient).toLowerCase(),
+              status: "active",
+            },
+            data: {
+              status: nextStatus,
+              ...(eventType === "complaint" ? { unsubscribedAt: new Date() } : {}),
+            },
+          })
+          .catch(() => {});
+      }
+
       recorded += 1;
     }
 

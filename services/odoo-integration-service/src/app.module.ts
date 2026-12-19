@@ -25,6 +25,7 @@ import { ReputationModule } from './modules/reputation/reputation.module.js';
 import { WorkflowsModule } from './modules/workflows/workflows.module.js';
 import { ReportsModule } from './modules/reports/reports.module.js';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module.js';
+import { SalesOpsModule } from './modules/sales-ops/sales-ops.module.js';
 import { PrismaModule } from './database/prisma/prisma.module.js';
 import { configuration } from './config/configuration.js';
 import { databaseConfig } from './config/database.config.js';
@@ -62,6 +63,7 @@ import { jwtConfig } from './config/jwt.config.js';
     WorkflowsModule,
     ReportsModule,
     AiAssistantModule,
+    SalesOpsModule,
     OdooAdapterModule,
     MagentoCompatibilityModule,
   ],

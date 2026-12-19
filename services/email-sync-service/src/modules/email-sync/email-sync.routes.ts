@@ -607,4 +607,33 @@ router.get("/tracking/summary", async (req: any, res, next) => {
   }
 });
 
+// POST /email/sequences/reply-detected - Pause active sequence enrollments when a contact replies
+router.post("/sequences/reply-detected", async (req: any, res, next) => {
+  try {
+    const orgId = req.identity!.orgId;
+    const contactEmail = String(req.body?.contactEmail || "").trim().toLowerCase();
+    if (!contactEmail) {
+      return res.status(400).json({ success: false, error: "contactEmail is required" });
+    }
+    const { prisma } = await import("../../database/prisma/prisma.client.js");
+    const result = await prisma.sequenceEnrollment.updateMany({
+      where: {
+        orgId,
+        contactEmail,
+        status: "active",
+      },
+      data: {
+        status: "replied",
+      },
+    });
+    return res.json({
+      success: true,
+      data: { contactEmail, pausedEnrollments: result.count },
+      message: "Active sequence enrollments marked as replied",
+    });
+  } catch (error) {
+    return next(error);
+  }
+});
+
 export default router;
