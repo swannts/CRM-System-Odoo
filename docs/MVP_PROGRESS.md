@@ -307,3 +307,9 @@ Implemented in source (tests deferred per user request):
   - Added `GovernanceModule` exposing immutable audit logs (`/governance/audit`),
     role-based field-level permissions (`/governance/field-permissions`), and
     territory / round-robin lead assignment rules (`/governance/assignment-rules`).
+- **Salesforce-Parity Phase 3 — Revenue Ops (`services/odoo-integration-service`):**
+  - Added `Quote`, `CommissionPlan`, `CommissionEntry`, and `SalesQuota` Prisma
+    models and migration `prisma/migrations/20261219_revenue_ops/migration.sql`.
+  - Added `RevenueOpsModule` exposing light CPQ quotes (`/revenue-ops/quotes`),
+    tiered commission calculation & payout tracking (`/revenue-ops/commissions`),
+    and quotas / weighted forecast rollups (`/revenue-ops/quotas`, `/revenue-ops/forecast`).
