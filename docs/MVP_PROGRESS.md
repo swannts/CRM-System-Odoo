@@ -301,3 +301,9 @@ Implemented in source (tests deferred per user request):
     `number`, `date`, `boolean`, `select`, `multi_select`), validated per-record
     values (`/custom-fields/values/:entity/:recordId`), and duplicate detection
     (`/custom-fields/duplicates/detect` by email, domain, phone, or name).
+- **Salesforce-Parity Phase 2 — Enterprise Governance (`services/odoo-integration-service`):**
+  - Added `AuditEvent`, `FieldPermission`, and `AssignmentRule` Prisma models
+    and migration `prisma/migrations/20261219_governance/migration.sql`.
+  - Added `GovernanceModule` exposing immutable audit logs (`/governance/audit`),
+    role-based field-level permissions (`/governance/field-permissions`), and
+    territory / round-robin lead assignment rules (`/governance/assignment-rules`).

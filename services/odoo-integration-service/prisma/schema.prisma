@@ -459,3 +459,52 @@ model CustomFieldValue {
   @@unique([orgId, definitionId, recordId])
   @@index([orgId, entity, recordId])
 }
+
+model AuditEvent {
+  id          String   @id @default(uuid())
+  orgId       String
+  actorUserId String
+  action      String
+  entity      String
+  entityId    String?
+  before      Json?
+  after       Json?
+  ipAddress   String?
+  requestId   String?
+  createdAt   DateTime @default(now())
+
+  @@index([orgId, createdAt])
+  @@index([orgId, entity, entityId])
+  @@index([orgId, actorUserId])
+}
+
+model FieldPermission {
+  id        String   @id @default(uuid())
+  orgId     String
+  role      String
+  entity    String
+  fieldKey  String
+  canRead   Boolean  @default(true)
+  canWrite  Boolean  @default(true)
+  updatedAt DateTime @updatedAt
+
+  @@unique([orgId, role, entity, fieldKey])
+  @@index([orgId, entity, role])
+}
+
+model AssignmentRule {
+  id                String   @id @default(uuid())
+  orgId             String
+  name              String
+  entity            String   @default("lead")
+  strategy          String   @default("round_robin") // round_robin, territory
+  criteria          Json     @default("[]")
+  assigneeUserIds   String[]
+  lastAssignedIndex Int      @default(-1)
+  isActive          Boolean  @default(true)
+  priority          Int      @default(0)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  @@index([orgId, entity, isActive, priority])
+}

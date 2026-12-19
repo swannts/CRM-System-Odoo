@@ -27,6 +27,7 @@ import { ReportsModule } from './modules/reports/reports.module.js';
 import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module.js';
 import { SalesOpsModule } from './modules/sales-ops/sales-ops.module.js';
 import { CustomFieldsModule } from './modules/custom-fields/custom-fields.module.js';
+import { GovernanceModule } from './modules/governance/governance.module.js';
 import { PrismaModule } from './database/prisma/prisma.module.js';
 import { configuration } from './config/configuration.js';
 import { databaseConfig } from './config/database.config.js';
@@ -66,6 +67,7 @@ import { jwtConfig } from './config/jwt.config.js';
     AiAssistantModule,
     SalesOpsModule,
     CustomFieldsModule,
+    GovernanceModule,
     OdooAdapterModule,
     MagentoCompatibilityModule,
   ],
