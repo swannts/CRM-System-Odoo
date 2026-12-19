@@ -61,6 +61,10 @@ apply_sql "odoo-integration-service (SalesOps)" \
   "${ODOO_DATABASE_URL:-}" \
   "${ROOT_DIR}/services/odoo-integration-service/prisma/migrations/20261219_sales_ops/migration.sql"
 
+apply_sql "odoo-integration-service (CustomFields)" \
+  "${ODOO_DATABASE_URL:-}" \
+  "${ROOT_DIR}/services/odoo-integration-service/prisma/migrations/20261219_custom_fields/migration.sql"
+
 apply_sql "email-sync-service (EmailTrackingEvent)" \
   "${EMAIL_SYNC_DATABASE_URL:-}" \
   "${ROOT_DIR}/services/email-sync-service/prisma/migrations/20261219_email_tracking/migration.sql"

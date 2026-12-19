@@ -294,3 +294,10 @@ Implemented in source (tests deferred per user request):
     `prisma/migrations/20261219_sales_ops/migration.sql`, and `SalesOpsModule`
     (`/sales-ops/approvals` with manager/admin decision gating and
     `/sales-ops/competitors` CRUD).
+- **Salesforce-Parity Phase 1 — Custom Fields & Duplicate Detection (`services/odoo-integration-service`):**
+  - Added `CustomFieldDefinition` and `CustomFieldValue` Prisma models and
+    migration `prisma/migrations/20261219_custom_fields/migration.sql`.
+  - Added `CustomFieldsModule` supporting typed field definitions (`text`,
+    `number`, `date`, `boolean`, `select`, `multi_select`), validated per-record
+    values (`/custom-fields/values/:entity/:recordId`), and duplicate detection
+    (`/custom-fields/duplicates/detect` by email, domain, phone, or name).

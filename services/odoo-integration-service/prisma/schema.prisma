@@ -426,3 +426,36 @@ model CompetitorTrack {
 
   @@index([orgId, name])
 }
+
+model CustomFieldDefinition {
+  id           String             @id @default(uuid())
+  orgId        String
+  entity       String             // contact, company, deal, ticket
+  fieldKey     String
+  label        String
+  fieldType    String             // text, number, date, boolean, select, multi_select
+  options      String[]
+  isRequired   Boolean            @default(false)
+  defaultValue String?
+  sortOrder    Int                @default(0)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  values       CustomFieldValue[]
+
+  @@unique([orgId, entity, fieldKey])
+  @@index([orgId, entity])
+}
+
+model CustomFieldValue {
+  id           String                @id @default(uuid())
+  orgId        String
+  definitionId String
+  entity       String
+  recordId     String
+  value        Json
+  updatedAt    DateTime              @updatedAt
+  definition   CustomFieldDefinition @relation(fields: [definitionId], references: [id], onDelete: Cascade)
+
+  @@unique([orgId, definitionId, recordId])
+  @@index([orgId, entity, recordId])
+}
