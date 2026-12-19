@@ -5,6 +5,7 @@ export interface Identity {
   orgId: string;
   authorization?: string;
   roles?: string[];
+  membershipRole?: string;
 }
 
 export interface IdentityRequest extends Request {

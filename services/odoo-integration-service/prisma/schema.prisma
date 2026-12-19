@@ -322,3 +322,72 @@ model ReputationStats {
 
   @@unique([orgId])
 }
+
+model OrgOdooConfig {
+  id                     String   @id @default(uuid())
+  orgId                  String   @unique
+  odooUrl                String
+  odooDb                 String
+  odooUsername           String
+  odooPasswordEncrypted  String
+  odooCompanyId          Int?
+  isActive               Boolean  @default(true)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+}
+
+model WorkflowRule {
+  id           String                 @id @default(uuid())
+  orgId        String
+  name         String
+  description  String?
+  isActive     Boolean                @default(true)
+  triggerEvent String
+  conditions   Json                   @default("[]")
+  actions      Json                   @default("[]")
+  runCount     Int                    @default(0)
+  lastRunAt    DateTime?
+  createdBy    String?
+  createdAt    DateTime               @default(now())
+  updatedAt    DateTime               @updatedAt
+  logs         WorkflowExecutionLog[]
+
+  @@index([orgId, triggerEvent, isActive])
+}
+
+model WorkflowExecutionLog {
+  id           String       @id @default(uuid())
+  orgId        String
+  workflowId   String
+  triggerEvent String
+  payload      Json
+  status       String       // success, partial, failed, skipped
+  results      Json         @default("[]")
+  errorMessage String?
+  executedAt   DateTime     @default(now())
+  workflow     WorkflowRule @relation(fields: [workflowId], references: [id], onDelete: Cascade)
+
+  @@index([orgId, workflowId, executedAt])
+}
+
+model SavedReport {
+  id            String    @id @default(uuid())
+  orgId         String
+  name          String
+  description   String?
+  entity        String    // contacts, opportunities, invoices, activities
+  filters       Json      @default("[]")
+  fields        String[]
+  groupBy       String?
+  dateRangeDays Int?      @default(30)
+  currency      String?
+  schedule      String?   // daily, weekly, monthly
+  recipients    String[]
+  lastSentAt    DateTime?
+  createdBy     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([orgId, entity])
+  @@index([schedule])
+}

@@ -1,14 +1,20 @@
-import { Injectable, Scope, Logger } from '@nestjs/common';
+import { Inject, Injectable, Scope, Logger, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { REQUEST } from '@nestjs/core';
 import axios from 'axios';
 import { INITIAL_MOCK_DATA } from './odoo-mock.constants.js';
+import { TenantOdooConfigService } from './tenant-odoo-config.service.js';
 
 @Injectable({ scope: Scope.REQUEST })
 export class OdooClientService {
   private readonly logger = new Logger(OdooClientService.name);
   private url: string;
   private db: string;
+  private username: string;
   private password: string;
+  private companyId: number | null = null;
+  private orgId = 'shared';
+  private tenantResolved = false;
   private uid: number | null = null;
   private readonly nodeEnv: string;
   private readonly isProduction: boolean;
@@ -18,7 +24,11 @@ export class OdooClientService {
   private static authCache = new Map<string, number>();
   private static mockStore: Record<string, any[]> = { ...INITIAL_MOCK_DATA };
 
-  constructor(private configService: ConfigService) {
+  constructor(
+    private configService: ConfigService,
+    @Optional() private readonly tenantConfigService?: TenantOdooConfigService,
+    @Optional() @Inject(REQUEST) private readonly request?: any,
+  ) {
     this.nodeEnv = this.configService.get<string>('NODE_ENV') || process.env.NODE_ENV || 'development';
     this.isProduction = this.nodeEnv === 'production';
     const explicitMockFlag =
@@ -29,7 +39,32 @@ export class OdooClientService {
       this.configService.get<string>('ODOO_BASE_URL') ||
       'http://odoo-demo:8069';
     this.db = this.configService.get<string>('ODOO_DB') || 'demo';
+    this.username = this.configService.get<string>('ODOO_USERNAME') || 'admin';
     this.password = this.configService.get<string>('ODOO_PASSWORD') || 'admin';
+  }
+
+  private async ensureTenantConnection(): Promise<void> {
+    if (this.tenantResolved) return;
+    this.tenantResolved = true;
+
+    const reqOrgId =
+      this.request?.identity?.orgId ||
+      (typeof this.request?.headers?.['x-org-id'] === 'string'
+        ? this.request.headers['x-org-id']
+        : undefined);
+
+    if (!this.tenantConfigService) {
+      this.orgId = reqOrgId || 'shared';
+      return;
+    }
+
+    const resolved = await this.tenantConfigService.resolveConnection(reqOrgId);
+    this.orgId = resolved.orgId;
+    this.url = resolved.url;
+    this.db = resolved.db;
+    this.username = resolved.username;
+    this.password = resolved.password;
+    this.companyId = resolved.companyId ?? null;
   }
 
   /**
@@ -82,17 +117,15 @@ export class OdooClientService {
   }
 
   async authenticate(username?: string, password?: string): Promise<number> {
-    const targetUser =
-      username ||
-      this.configService.get<string>('ODOO_USERNAME') ||
-      'admin';
+    await this.ensureTenantConnection();
+    const targetUser = username || this.username || 'admin';
     const targetPass = password || this.password;
 
     try {
       const isMockHost = this.url.includes('odoo-demo') || this.url.includes('localhost');
       if (!isMockHost) {
-        // Check cache first
-        const cacheKey = `${this.db}:${targetUser}:${targetPass}`;
+        // Check cache first (scoped by orgId + url + db + username)
+        const cacheKey = `${this.orgId}:${this.url}:${this.db}:${targetUser}`;
         if (OdooClientService.authCache.has(cacheKey)) {
           const cachedUid = OdooClientService.authCache.get(cacheKey)!;
           this.uid = cachedUid;
@@ -140,10 +173,23 @@ export class OdooClientService {
     args: any[],
     kwargs: any = {},
   ): Promise<any> {
+    await this.ensureTenantConnection();
     if (!this.uid) await this.authenticate();
 
+    const scopedKwargs =
+      this.companyId && !kwargs?.context?.allowed_company_ids
+        ? {
+            ...kwargs,
+            context: {
+              ...(kwargs?.context || {}),
+              allowed_company_ids: [this.companyId],
+              company_id: this.companyId,
+            },
+          }
+        : kwargs;
+
     if (!this.isProduction) {
-      this.logger.debug(`Odoo Execute: ${model}.${method}`);
+      this.logger.debug(`Odoo Execute [${this.orgId}]: ${model}.${method}`);
     }
 
     try {
@@ -156,19 +202,19 @@ export class OdooClientService {
           model,
           method,
           args,
-          kwargs,
+          scopedKwargs,
         ]);
       }
       if (!this.allowMockFallback) {
         throw new Error('Mock Odoo execution is disabled in this environment');
       }
-      return this.handleMockExecute(model, method, args, kwargs);
+      return this.handleMockExecute(model, method, args, scopedKwargs);
     } catch (error) {
       if (!this.allowMockFallback) {
         throw error;
       }
       this.logger.warn(`Odoo call failed for ${model}.${method}; using mock fallback mode.`);
-      return this.handleMockExecute(model, method, args, kwargs);
+      return this.handleMockExecute(model, method, args, scopedKwargs);
     }
   }
 

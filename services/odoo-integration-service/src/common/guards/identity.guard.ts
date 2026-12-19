@@ -48,6 +48,7 @@ export class IdentityGuard implements CanActivate {
       orgId: orgId as string,
       authorization: request.headers.authorization,
       roles: Array.isArray(token.realm_access?.roles) ? token.realm_access.roles : [],
+      membershipRole: membership.role,
     };
 
     request.identity = identity;

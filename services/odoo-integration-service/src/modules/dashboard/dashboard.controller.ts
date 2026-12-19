@@ -13,20 +13,30 @@ export class DashboardController {
 
   @Get('dashboard/overview')
   @ApiOperation({ summary: 'Dashboard overview metrics' })
-  async getOverview(@Query('range') range = '30d') {
-    const dateFrom = this.rangeToDateFrom(range);
-    return this.analyticsService.getDashboardStats(dateFrom);
+  async getOverview(
+    @Query('range') range = '30d',
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+    @Query('currency') currency?: string,
+  ) {
+    const resolvedFrom = dateFrom || this.rangeToDateFrom(range);
+    return this.analyticsService.getDashboardStats(resolvedFrom, dateTo, currency);
   }
 
   @Get('dashboard/graphs')
   @ApiOperation({ summary: 'Dashboard graph data by metric' })
-  async getGraphs(@Query('metric') metric = 'revenue', @Query('range') range = '30d') {
-    const dateFrom = this.rangeToDateFrom(range);
-    if (metric === 'revenue') return this.analyticsService.getRevenueStreams(dateFrom);
-    if (metric === 'pipeline') return this.analyticsService.getOrderDistribution(dateFrom);
-    if (metric === 'contacts') return this.analyticsService.getCustomerGrowth(dateFrom);
-    if (metric === 'bookings') return this.analyticsService.getActivityMetrics(dateFrom);
-    return this.analyticsService.getRevenueStreams(dateFrom);
+  async getGraphs(
+    @Query('metric') metric = 'revenue',
+    @Query('range') range = '30d',
+    @Query('dateFrom') dateFrom?: string,
+    @Query('dateTo') dateTo?: string,
+  ) {
+    const resolvedFrom = dateFrom || this.rangeToDateFrom(range);
+    if (metric === 'revenue') return this.analyticsService.getRevenueStreams(resolvedFrom, dateTo);
+    if (metric === 'pipeline') return this.analyticsService.getOrderDistribution(resolvedFrom, dateTo);
+    if (metric === 'contacts') return this.analyticsService.getCustomerGrowth(resolvedFrom, dateTo);
+    if (metric === 'bookings') return this.analyticsService.getActivityMetrics(resolvedFrom, dateTo);
+    return this.analyticsService.getRevenueStreams(resolvedFrom, dateTo);
   }
 
   @Get('dashboard/activity')

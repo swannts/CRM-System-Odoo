@@ -197,3 +197,91 @@ Still outstanding; do not mark the MVP complete:
 - Complete date/currency dashboard semantics.
 - Live invitation, booking concurrency, notification persistence, and cross-tenant
   integration tests; frontend lint/typecheck; production readiness gates.
+
+## Implementation batch: 2026-12-19
+
+Implemented in source (tests deferred per user request):
+
+- **Odoo tenant isolation (`services/odoo-integration-service`):**
+  - Added `OrgOdooConfig` Prisma model and SQL migration
+    `prisma/migrations/20261219_org_odoo_config/migration.sql`.
+  - Added `TenantOdooConfigService` (AES-256-GCM encrypted credentials,
+    fails closed in production when unmapped unless `ODOO_ALLOW_SHARED_FALLBACK=true`).
+  - Added `TenantOdooConfigController` (`GET`/`PUT`/`DELETE /odoo/config`,
+    admin/owner gated using `Identity.membershipRole`).
+  - Updated `OdooClientService` to resolve per-org Odoo connection config,
+    scope auth UID cache by `orgId:url:db:username`, and inject
+    `allowed_company_ids` / `company_id` when `odooCompanyId` is configured.
+- **Booking & CRM activity reminders:**
+  - Added `AppointmentReminderService` in `booking-service` to poll upcoming
+    `PENDING`/`CONFIRMED` appointments and publish `booking.appointment.reminder`
+    events to Kafka.
+  - Extended `realtime-service` Kafka consumer to persist idempotent
+    notifications for `booking.appointment.reminder`,
+    `booking.appointment.updated`, and `crm.activity.reminder`.
+- **Dashboard date-range & currency semantics (`services/odoo-integration-service`):**
+  - Normalized reversed `dateFrom`/`dateTo` bounds in `AnalyticsService`.
+  - Updated `getRevenueSummary` and `getDashboardStats` to negate `out_refund`
+    credit notes, read `currency_id` from invoices, support optional `currency`
+    filtering, and expose `currencies` and `mixedCurrencies`.
+  - Exposed `dateFrom`, `dateTo`, and `currency` query params on
+    `DashboardController` (`/dashboard/overview` and `/dashboard/graphs`).
+- **Database rollout prerequisite:** apply
+  `services/odoo-integration-service/prisma/migrations/20261219_org_odoo_config/migration.sql`
+  and regenerate the Prisma client before starting `odoo-integration-service`.
+- **CRM activity reminder producer (`services/odoo-integration-service`):**
+  - Added `CrmActivityReminderService` in `src/modules/crm/crm-activity-reminder.service.ts`
+    and registered it in `CrmModule` to poll due `mail.activity` records across
+    active `OrgOdooConfig` tenants and publish `crm.activity.reminder` events to Kafka.
+- **Email open/click tracking & KumoMTA webhooks (`services/email-sync-service`):**
+  - Added `EmailTrackingEvent` Prisma model and SQL migration
+    `prisma/migrations/20261219_email_tracking/migration.sql`.
+  - Added `email-tracking.ts` helper for open-pixel injection, safe `http`/`https`
+    click-link rewriting, and KumoMTA event normalization.
+  - Added public router `email-tracking.routes.ts` mounted before auth middleware:
+    `GET /api/v1/email/track/open/:emailId.gif`,
+    `GET /api/v1/email/track/click/:emailId`, and
+    `POST /api/v1/email/webhooks/kumomta` (optional `KUMOMTA_WEBHOOK_SECRET`).
+  - Integrated tracking injection into `MailService.sendEmail` (active when
+    `EMAIL_TRACKING_BASE_URL` is configured) and added authenticated
+    `GET /api/v1/email/tracking/summary`.
+- **Additional DB rollout prerequisite:** apply
+  `services/email-sync-service/prisma/migrations/20261219_email_tracking/migration.sql`
+  and regenerate the Prisma client for `email-sync-service`.
+- **Milestone 9 release prep tooling:**
+  - Added idempotent SQL rollout runner `scripts/apply-mvp-migrations.sh` covering
+    all 5 pending MVP migrations (`booking-service`, `organization-service`,
+    `realtime-service`, `odoo-integration-service`, `email-sync-service`).
+  - Added timestamped `pg_dump` backup script `scripts/backup-databases.sh`.
+  - Documented KumoMTA, email tracking, Odoo tenant isolation, and reminder
+    environment variables in `docs/ENVIRONMENT.md` and wired tracking/webhook
+    env vars into dev and prod Docker Compose service configs.
+- **Post-MVP Priority 1 — Workflow Engine (`services/odoo-integration-service`):**
+  - Added `WorkflowRule` and `WorkflowExecutionLog` Prisma models and migration
+    `prisma/migrations/20261219_workflow_engine/migration.sql`.
+  - Added `WorkflowsModule` (`workflows.types.ts`, `workflows.evaluator.ts`,
+    `workflows.service.ts`, `workflows.controller.ts`) registered in `AppModule`.
+  - Supports condition evaluation (`eq`, `neq`, `contains`, `gt`, `gte`, `lt`,
+    `lte`, `exists`, `in`), `{{path}}` template interpolation, Kafka event
+    subscription (when `KAFKA_BROKERS` is set), execution logging, and actions:
+    `webhook`, `send_email` (via `email-sync-service`/KumoMTA), `emit_event`,
+    and `send_notification`.
+  - Added `GET /workflows/triggers`, CRUD `/workflows`, `GET /workflows/:id/logs`,
+    and `POST /workflows/trigger`.
+- **Post-MVP Priority 2 — Custom Reports & Scheduled Digests (`services/odoo-integration-service`):**
+  - Added `SavedReport` Prisma model and migration
+    `prisma/migrations/20261219_saved_reports/migration.sql`.
+  - Added `ReportsModule` (`reports.types.ts`, `reports.service.ts`,
+    `reports.controller.ts`) registered in `AppModule`.
+  - Supports org-scoped CRUD over `contacts`, `opportunities`, `invoices`, and
+    `activities`, dynamic filtering, `groupBy` aggregation, RFC-4180 CSV export,
+    and scheduled `daily`/`weekly`/`monthly` KumoMTA email digests.
+  - Endpoints: CRUD `/reports`, `POST /reports/:id/run`, and
+    `GET /reports/:id/export`.
+- **Post-MVP Priority 3 — AI Assistant Layer (`services/odoo-integration-service`):**
+  - Added `AiAssistantModule` (`ai-assistant.types.ts`, `ai-assistant.service.ts`,
+    `ai-assistant.controller.ts`) registered in `AppModule`.
+  - Supports OpenAI-compatible LLM endpoints (`AI_API_KEY`, `AI_BASE_URL`,
+    `AI_MODEL`) with deterministic template/heuristic fallbacks when unset.
+  - Endpoints: `POST /ai/email-draft`, `POST /ai/summarize-timeline`, and
+    `POST /ai/score-deal`.

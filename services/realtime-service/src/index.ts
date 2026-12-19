@@ -207,7 +207,13 @@ async function startConsumer() {
     clientId: "realtime-service",
     brokers,
     groupId: "realtime-service.domain-events",
-    topics: ["billing.payment.recorded", "omni.message.received"],
+    topics: [
+      "billing.payment.recorded",
+      "omni.message.received",
+      "booking.appointment.reminder",
+      "booking.appointment.updated",
+      "crm.activity.reminder",
+    ],
     logger,
     onMessage: async ({ topic, payload }) => {
       if (topic === "omni.message.received") {
@@ -252,6 +258,56 @@ async function startConsumer() {
           title: "Payment recorded", body: `Payment recorded for invoice ${event.invoice_id}`,
         });
         io.to(`org:${event.org_id}`).emit("domain-event", { routingKey: topic, data: payload });
+      } else if (topic === "booking.appointment.reminder" || topic === "booking.appointment.updated") {
+        const event = payload as any;
+        const orgId = event?.org_id || event?.orgId;
+        const userId = event?.recipient_user_id || event?.userId || event?.assignee_user_id;
+        const appointmentId = event?.appointment_id || event?.appointmentId;
+        if (!orgId || !appointmentId) {
+          logger.warn({ topic }, "Ignoring invalid booking notification event");
+          return;
+        }
+        const eventId =
+          event?.event_id ||
+          (topic === "booking.appointment.reminder"
+            ? `booking-reminder:${appointmentId}:${event.start_time || event.startTime || "upcoming"}`
+            : `booking-updated:${appointmentId}:${event.status || "updated"}:${event.updated_at || event.updatedAt || ""}`);
+        if (userId) {
+          await recordNotification({
+            orgId,
+            userId,
+            eventId,
+            type: "booking",
+            category: "Bookings",
+            title:
+              topic === "booking.appointment.reminder"
+                ? "Upcoming appointment reminder"
+                : "Appointment updated",
+            body:
+              event?.message ||
+              `${event?.guest_name || event?.guestName || "Guest"} — ${event?.booking_title || event?.bookingTitle || "Appointment"} (${event?.status || "scheduled"})`,
+          });
+        }
+        io.to(`org:${orgId}`).emit("domain-event", { routingKey: topic, data: payload });
+      } else if (topic === "crm.activity.reminder") {
+        const event = payload as any;
+        const orgId = event?.org_id || event?.orgId;
+        const userId = event?.assignee_user_id || event?.userId;
+        const activityId = event?.activity_id || event?.activityId;
+        if (!orgId || !userId || !activityId) {
+          logger.warn({ topic }, "Ignoring invalid CRM activity reminder event");
+          return;
+        }
+        await recordNotification({
+          orgId,
+          userId,
+          eventId: `crm-activity:${activityId}:${event.due_at || event.dueAt || "due"}`,
+          type: "activity",
+          category: "CRM",
+          title: event?.title || "CRM activity reminder",
+          body: event?.body || event?.summary || "You have a scheduled CRM activity due.",
+        });
+        io.to(`org:${orgId}`).emit("domain-event", { routingKey: topic, data: payload });
       }
     },
   });

@@ -8,17 +8,33 @@ export class AnalyticsService {
   private normalizeDateRange(dateFrom?: string, dateTo?: string) {
     const now = new Date();
     const fallbackFrom = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
-    const start = dateFrom ? new Date(dateFrom) : fallbackFrom;
-    const end = dateTo ? new Date(dateTo) : now;
+    const parsedStart = dateFrom ? new Date(dateFrom) : fallbackFrom;
+    const parsedEnd = dateTo ? new Date(dateTo) : now;
+
+    const validStart = Number.isNaN(parsedStart.getTime()) ? fallbackFrom : parsedStart;
+    const validEnd = Number.isNaN(parsedEnd.getTime()) ? now : parsedEnd;
+
+    const start = validStart <= validEnd ? validStart : validEnd;
+    const end = validStart <= validEnd ? validEnd : validStart;
 
     return {
-      from: Number.isNaN(start.getTime())
-        ? fallbackFrom.toISOString().slice(0, 10)
-        : start.toISOString().slice(0, 10),
-      to: Number.isNaN(end.getTime())
-        ? now.toISOString().slice(0, 10)
-        : end.toISOString().slice(0, 10),
+      from: start.toISOString().slice(0, 10),
+      to: end.toISOString().slice(0, 10),
     };
+  }
+
+  private normalizeCurrency(currency?: string): string {
+    const code = String(currency || process.env.DEFAULT_CURRENCY || 'USD')
+      .trim()
+      .toUpperCase();
+    return /^[A-Z]{3}$/.test(code) ? code : 'USD';
+  }
+
+  private extractInvoiceCurrency(invoice: any, fallbackCurrency: string): string {
+    if (Array.isArray(invoice?.currency_id) && typeof invoice.currency_id[1] === 'string') {
+      return this.normalizeCurrency(invoice.currency_id[1]);
+    }
+    return fallbackCurrency;
   }
 
   private invoiceDomain(dateFrom?: string, dateTo?: string): any[] {
@@ -62,10 +78,10 @@ export class AnalyticsService {
     return String(dateLike).slice(0, 7);
   }
 
-  async getDashboardStats(dateFrom?: string, dateTo?: string) {
+  async getDashboardStats(dateFrom?: string, dateTo?: string, currency?: string) {
     const [revenueSummary, customerGrowth, conversionRate, activityMetrics] =
       await Promise.all([
-        this.getRevenueSummary(dateFrom, dateTo),
+        this.getRevenueSummary(dateFrom, dateTo, currency),
         this.getCustomerGrowth(dateFrom, dateTo),
         this.getConversionRate(dateFrom, dateTo),
         this.getActivityMetrics(dateFrom, dateTo),
@@ -79,34 +95,54 @@ export class AnalyticsService {
       completedActivities: activityMetrics.completedActivities,
       totalActivities: activityMetrics.totalActivities,
       range: this.normalizeDateRange(dateFrom, dateTo),
-      currency: 'USD',
+      currency: revenueSummary.currency,
+      mixedCurrencies: revenueSummary.mixedCurrencies,
+      currencies: revenueSummary.currencies,
     };
   }
 
-  async getRevenueSummary(dateFrom?: string, dateTo?: string) {
+  async getRevenueSummary(dateFrom?: string, dateTo?: string, currency?: string) {
+    const requestedCurrency = this.normalizeCurrency(currency);
     const invoices = await this.odooClient.searchRead(
       'account.move',
       this.invoiceDomain(dateFrom, dateTo),
-      ['amount_total', 'amount_residual', 'invoice_date'],
+      ['amount_total', 'amount_residual', 'invoice_date', 'move_type', 'currency_id'],
     );
 
     const byMonth: Record<string, number> = {};
+    const currencySet = new Set<string>();
     let totalRevenue = 0;
     let totalOutstanding = 0;
 
     for (const invoice of invoices) {
-      const amount = Number(invoice.amount_total || 0);
+      const invoiceCurrency = this.extractInvoiceCurrency(invoice, requestedCurrency);
+      currencySet.add(invoiceCurrency);
+      if (currency && invoiceCurrency !== requestedCurrency) {
+        continue;
+      }
+      const sign = invoice.move_type === 'out_refund' ? -1 : 1;
+      const amount = sign * Number(invoice.amount_total || 0);
       totalRevenue += amount;
-      totalOutstanding += Number(invoice.amount_residual || 0);
+      totalOutstanding += sign * Number(invoice.amount_residual || 0);
       const key = this.getMonthKey(invoice.invoice_date);
       if (key) byMonth[key] = (byMonth[key] || 0) + amount;
     }
+
+    const currencies = Array.from(currencySet).sort();
+    const resolvedCurrency = currency
+      ? requestedCurrency
+      : currencies.length === 1
+        ? currencies[0]
+        : requestedCurrency;
 
     return {
       totalRevenue,
       totalOutstanding,
       totalPaid: totalRevenue - totalOutstanding,
       invoiceCount: invoices.length,
+      currency: resolvedCurrency,
+      currencies: currencies.length > 0 ? currencies : [resolvedCurrency],
+      mixedCurrencies: !currency && currencies.length > 1,
       trend: Object.entries(byMonth)
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([month, value]) => ({ month, value })),

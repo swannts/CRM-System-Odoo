@@ -22,6 +22,9 @@ import { HealthModule } from './modules/health/health.module.js';
 import { FormBuilderModule } from './modules/form-builder/form-builder.module.js';
 import { WebbuilderModule } from './modules/webbuilder/webbuilder.module.js';
 import { ReputationModule } from './modules/reputation/reputation.module.js';
+import { WorkflowsModule } from './modules/workflows/workflows.module.js';
+import { ReportsModule } from './modules/reports/reports.module.js';
+import { AiAssistantModule } from './modules/ai-assistant/ai-assistant.module.js';
 import { PrismaModule } from './database/prisma/prisma.module.js';
 import { configuration } from './config/configuration.js';
 import { databaseConfig } from './config/database.config.js';
@@ -56,6 +59,9 @@ import { jwtConfig } from './config/jwt.config.js';
     FormBuilderModule,
     WebbuilderModule,
     ReputationModule,
+    WorkflowsModule,
+    ReportsModule,
+    AiAssistantModule,
     OdooAdapterModule,
     MagentoCompatibilityModule,
   ],
